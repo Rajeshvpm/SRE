@@ -87,6 +87,8 @@
     "Operating Systems: Debian, Red Hat, Linux",
     "Databases: MySQL, MongoDB, Redis",
     "Scripting Languages: Bash, Python",
-    "Web Servers: NGINX, Apache Tomcat"
+    "Web Servers: NGINX, Apache Tomcat",
+    "Networking: TCP/IP, DNS, HTTP/HTTPS, L4/L7 Load Balancing",
+    "Tools: Puppet, Ansible, Git, Jenkins"
   ]
 }

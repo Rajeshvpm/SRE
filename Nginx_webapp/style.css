@@ -10,7 +10,7 @@ ul { list-style-type: disc; padding-left: 20px; }
 #chat-header { background: #007bff; color: white; padding: 10px; cursor: move; display: flex; justify-content: space-between; }
 #chat-messages { flex: 1; padding: 10px; overflow-y: auto; border-bottom: 1px solid #ccc; }
 .message { margin-bottom: 10px; }
-.user { text-align: right; color: blue; }
+.user { text-align: right; color: purple; }
 .bot { color: green; }
 #chat-input { display: flex; padding: 10px; }
 #user-input { flex: 1; padding: 5px; border: 1px solid #ccc; border-radius: 4px; }
