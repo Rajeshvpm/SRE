@@ -15,7 +15,6 @@
             --color-circle-orange: #f97316; /* Bright Orange */
             --color-circle-red: #ef4444; /* Bright Red */
             --color-circle-cyan: #06b6d4; /* Bright Cyan - Used for Chatbot/Action */
-            --color-llm-action: #10b981; /* Emerald Green for LLM action */
         }
         
         body {
@@ -157,16 +156,6 @@
             color: #555;
             font-size: 12px;
         }
-
-        /* LLM Draft Box */
-        #llm-output-box {
-            background-color: #f0fdf4; /* Light Green Background */
-            border-left: 5px solid var(--color-llm-action);
-            padding: 1rem;
-            margin-top: 1.5rem;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
         
     </style>
 </head>
@@ -209,22 +198,6 @@
                     </button>
                 </div>
                 
-                <!-- LLM Action Button -->
-                <div class="w-full max-w-lg">
-                    <button id="generate-draft-btn" class="w-full bg-emerald-500 text-white font-bold py-3 px-6 rounded-full shadow-lg hover:bg-emerald-600 transition duration-300 flex items-center justify-center disabled:opacity-50" disabled>
-                        <i data-lucide="sparkles" class="w-5 h-5 mr-2"></i>
-                        <span id="llm-button-text">✨ Generate Draft Cover Letter Summary ✨</span>
-                    </button>
-                </div>
-
-                <!-- LLM Output Box -->
-                <div id="llm-output-box" class="w-full max-w-lg mt-8 hidden">
-                    <h3 class="font-bold text-lg text-emerald-700 mb-2 flex items-center">
-                        <i data-lucide="mail-check" class="w-5 h-5 mr-2"></i>
-                        Generated Cover Letter Draft
-                    </h3>
-                    <p id="llm-output-text" class="text-gray-700 whitespace-pre-wrap"></p>
-                </div>
             </div>
         </div>
     </div>
@@ -281,135 +254,7 @@
         <i data-lucide="message-square" class="w-5 h-5"></i>
     </button>
 
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-
-        // --- Configuration ---
-        const API_MODEL = "gemini-2.5-flash-preview-09-2025";
-        const API_KEY = ""; // Kept empty for Canvas environment
-        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${API_MODEL}:generateContent?key=${API_KEY}`;
-        const MAX_RETRIES = 3;
-
-        // Global variables provided by the environment
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
-
-        // --- Firebase Initialization and Auth ---
-        let auth, db;
-        let userId = 'anonymous';
-        let isAuthReady = false;
-
-        if (firebaseConfig) {
-            const app = initializeApp(firebaseConfig);
-            auth = getAuth(app);
-            
-            (async () => {
-                try {
-                    if (initialAuthToken) {
-                        const userCredential = await signInWithCustomToken(auth, initialAuthToken);
-                        userId = userCredential.user.uid;
-                    } else {
-                        const userCredential = await signInAnonymously(auth);
-                        userId = userCredential.user.uid;
-                    }
-                    isAuthReady = true;
-                    console.log("Firebase Auth successful. User ID:", userId);
-                    // Enable the LLM button once auth is ready
-                    document.getElementById('generate-draft-btn').disabled = false;
-                } catch (error) {
-                    console.error("Firebase Auth failed:", error);
-                }
-            })();
-        } else {
-            console.warn("Firebase config not available. Running in non-persistent mode.");
-            // Still enable the button for Gemini functionality even without Firestore/Auth
-             document.getElementById('generate-draft-btn').disabled = false;
-        }
-
-        // --- LLM API Utility Functions ---
-
-        async function fetchWithRetry(url, options, retries = MAX_RETRIES) {
-            for (let i = 0; i < retries; i++) {
-                try {
-                    const response = await fetch(url, options);
-                    if (response.ok) {
-                        return response;
-                    }
-                    if (response.status === 429) { // Too Many Requests
-                        const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
-                        await new Promise(resolve => setTimeout(resolve, delay));
-                        continue;
-                    }
-                    // For other errors, throw to exit loop
-                    throw new Error(`API returned status ${response.status}: ${response.statusText}`);
-                } catch (error) {
-                    if (i === retries - 1) {
-                        throw new Error(`Request failed after ${retries} attempts: ${error.message}`);
-                    }
-                }
-            }
-        }
-
-        async function generateCoverLetterDraft() {
-            const button = document.getElementById('generate-draft-btn');
-            const buttonText = document.getElementById('llm-button-text');
-            const outputBox = document.getElementById('llm-output-box');
-            const outputText = document.getElementById('llm-output-text');
-            
-            button.disabled = true;
-            outputBox.classList.add('hidden');
-            buttonText.textContent = 'Generating Draft...';
-
-            const resumeSummary = resumeData.profile;
-            const experienceDetails = resumeData.experience.map(job => 
-                `**${job.title}** at ${job.company} (${job.dates}): ${job.details.join('; ')}`
-            ).join('\n---\n');
-
-            const systemPrompt = `You are a world-class professional resume and cover letter writer. Your goal is to write a single, compelling, introductory paragraph (maximum 100 words) for a cover letter, based on the provided resume data. Highlight the candidate's core strengths (Cloud Operations, automation, reliability, and incident reduction). Do not include salutations or closing remarks.`;
-            
-            const userQuery = `Draft a concise cover letter introductory paragraph using the following resume content:\n\nPROFILE: "${resumeSummary}"\n\nEXPERIENCE:\n${experienceDetails}`;
-
-            const payload = {
-                contents: [{ parts: [{ text: userQuery }] }],
-                systemInstruction: {
-                    parts: [{ text: systemPrompt }]
-                },
-                // Do not use tools/grounding for this internal summarization task
-            };
-
-            const options = {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            };
-
-            try {
-                const response = await fetchWithRetry(API_URL, options);
-                const result = await response.json();
-                
-                const generatedText = result.candidates?.[0]?.content?.parts?.[0]?.text;
-                
-                if (generatedText) {
-                    outputText.textContent = generatedText;
-                    outputBox.classList.remove('hidden');
-                } else {
-                    outputText.textContent = "Could not generate a cover letter draft. The LLM response was empty or malformed.";
-                    outputBox.classList.remove('hidden');
-                    console.error("LLM Generation Error:", result);
-                }
-
-            } catch (error) {
-                outputText.textContent = `Error: Failed to connect to the drafting service. Please check the console for details. (${error.message})`;
-                outputBox.classList.remove('hidden');
-                console.error("API Call Error:", error);
-            } finally {
-                buttonText.textContent = '✨ Generate Draft Cover Letter Summary ✨';
-                button.disabled = false;
-            }
-        }
-
+    <script>
         // --- Resume Data (Unchanged) ---
         const resumeData = {
             personal: {
@@ -489,9 +334,6 @@
             
             // INJECT PROFILE SUMMARY
             document.getElementById('profile-summary').textContent = resumeData.profile;
-
-            // Wire LLM button
-            document.getElementById('generate-draft-btn').addEventListener('click', generateCoverLetterDraft);
 
             // Wire Navigation buttons to Chatbot
             document.getElementById('nav-resume').addEventListener('click', () => {
